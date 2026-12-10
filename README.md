@@ -26,13 +26,14 @@ BMW F36 차량에서 nbt-aad로 무선 Android Auto를 연결한 과정과 기�
 
 - [`docs/github-issue-draft-bcl-wireless.md`](docs/github-issue-draft-bcl-wireless.md): upstream nbt-aad 프로젝트에 올릴 GitHub 이슈 초안(영문). upstream 이슈 #37, #426, #239 참조.
 - [`logs/before-fix-nbt-aad.log`](logs/before-fix-nbt-aad.log): 해결 전(무선 연결 실패 상태) nbt-aad v1.9.131 로그, 3,575줄. BCL 판정 로그는 629행 부근. 공개 전 다음 값을 마스킹함: VIN 끝 5자리(SSID 내 `DIRECT-03-BMWXXXXX`), Wi-Fi Direct passphrase, WPS PIN, MAC/BSSID 전체, 휴대폰 Bluetooth 이름.
+- [`docs/aa-hud-tbt-feasibility.md`](docs/aa-hud-tbt-feasibility.md): 티맵·카카오·네이버 AA 턴바이턴을 6WB HUD에 띄우는 방법의 타당성 조사(2026-12-10). 결론, 앱별 현황, 실측 절차.
 - [`docs/idrive6-aa-verification.html`](docs/idrive6-aa-verification.html): iDrive 6 Android Auto 관련 기존 문서의 주장 검증 보고서(HTML, 2026-12-08 작성).
 
 ## 미검증 (확인 필요)
 
 - 콜드 스타트마다 무선으로 재연결되는지.
 - "Apps" 체크 해제로 잃는 My BMW 기능 범위. 원격 서비스는 차량 자체 모뎀을 쓰므로 영향 없을 것으로 추정.
-- 6WB 클러스터 턴바이턴 화살표: v1.9.131은 `NBT_CLUSTER=6wb`를 인식하지 않음(로그상 지원값: j29, g30, 6wa, 6wa-f15, 6wa-f30).
+- 6WB 클러스터 턴바이턴 화살표: v1.9.131은 `NBT_CLUSTER=6wb`를 인식하지 않음(로그상 지원값: j29, g30, 6wa, 6wa-f15, 6wa-f30). 상세는 `docs/aa-hud-tbt-feasibility.md`.
 
 ## 출처
 
