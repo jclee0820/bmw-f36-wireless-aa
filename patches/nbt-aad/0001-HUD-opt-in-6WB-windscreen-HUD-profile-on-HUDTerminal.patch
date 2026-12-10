@@ -1,0 +1,705 @@
+From ac491758341f75760a92560fe9014c5bcf7e0c32 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 06:57:08 +0000
+Subject: [PATCH] HUD: opt-in 6WB + windscreen HUD profile on HUDTerminal 82/02
+ (NBT_CLUSTER=6wb-hud)
+
+- hudterm::Config::inst selects the terminal (82/00 default, 82/02 = 6WB HUD);
+  buildCall, route, allowSend, registry host and nav detection follow it.
+- k6wbHud profile: frame 0x17, texts 0x1A-0x1C, picture 0x1F/0x20 (120x72).
+  No ImageGetSize, no CreateInstance, junction views off by default.
+- Shadow mode unless NBT_HUDTERM=on. Not driven on a car yet.
+- Host tests for the instance, the profile's batches and KombiNav end to end.
+- hudprobe layout rows for terminal 2; docs/hud-6wb.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018Q4cncfB9174m92CeECY7U
+---
+ milestone-7/docs/hud-6wb.md                |  62 ++++++++++
+ milestone-7/src/cluster/hud6wa_profile.hpp |  50 ++++++++
+ milestone-7/src/cluster/hud_terminal.cpp   |  20 ++--
+ milestone-7/src/cluster/hud_terminal.hpp   |   8 +-
+ milestone-7/src/cluster/hudterm.hpp        |  26 +++--
+ milestone-7/src/cluster/nav_core.cpp       |  32 ++++-
+ milestone-7/src/cluster/nav_core.hpp       |   2 +
+ milestone-7/tests/test_hud6wa.cpp          | 130 +++++++++++++++++++++
+ milestone-7/tests/test_hud_terminal.cpp    |  44 +++++++
+ milestone-7/tests/test_hudterm.cpp         |  28 +++++
+ milestone-7/tools/hudprobe-layouts.txt     |   4 +
+ 11 files changed, 380 insertions(+), 26 deletions(-)
+ create mode 100644 milestone-7/docs/hud-6wb.md
+
+diff --git a/milestone-7/docs/hud-6wb.md b/milestone-7/docs/hud-6wb.md
+new file mode 100644
+index 0000000..05b5b77
+--- /dev/null
++++ b/milestone-7/docs/hud-6wb.md
+@@ -0,0 +1,62 @@
++<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
++     Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) -->
++
++# 6WB cluster + windscreen HUD (`NBT_CLUSTER=6wb-hud`)
++
++Status: **not driven yet.** Host tests only. Every handle and size comes from another program's car tests, not from
++nbt-aad. The profile is opt-in and sends nothing unless `NBT_HUDTERM=on`.
++
++## What it does
++
++The existing 6WA driver (`cluster/hud6wa_display.*`) runs with a new profile, `hudterm::k6wbHud`, on the HUD's own
++HUDTerminal, **82/02**. On a 6WB with a HUD the cluster (MOST device 0x0101) hosts two terminals: 82/00 is the
++cluster screen and 82/02 the HUD. Until now nbt-aad always used 82/00 (`hudterm::kInst`).
++
++| Role | Handle | HUD size | Source |
++| --- | --- | --- | --- |
++| guidance frame | 0x17 | 250 x 116 | [1] cells-6wb.md (seen) |
++| street / distance / unit | 0x1A / 0x1B / 0x1C | text | [1] hud-texts.md (seen) |
++| picture, double-buffered (20E) | 0x1F / 0x20 | 120 x 72 | [1] cells-6wb.md (seen), [2] src/hud.h |
++
++Handles nbt-aad does not use, and why:
++
++- 0x21/0x22: when shown they darken the picture's sides on the cluster. The profile never allows them.
++- 0x23/0x24 (HUD lane cell): drawn at y 73..89 below the picture, not at the cell's own y 0..16. Not wired yet.
++- 0x35 (distance bar): needs a 229 range call that `payloadShapeOk` does not allow. Not wired yet.
++- Frame 0x26: the factory speed-camera warning. Not touched.
++
++The factory navigation creates the handles at start-up. We draw into them and never send CreateInstance (0x200).
++
++## Differences from the 6WA path
++
++- `hudterm::Config::inst` selects the terminal. `buildCall`, the MOST route, `allowSend`, the registry host and the
++  factory-navigation detection all use that instance. Only 0x00 and 0x02 are accepted. Anything else falls back to
++  0x00.
++- **No ImageGetSize.** A 6WB expects `[handle][01]` and answers in 7 bytes, but `hudterm::getSize` sends `[handle]`.
++  #176 (MINI 6WB) logged ErrorAck 0x41 on ImageGetSize, so the canvas is fixed at 120 x 72.
++- **Shadow mode is the default.** `NBT_HUDTERM` unset, `log` or anything else besides `on` means nothing is sent.
++- **Junction views are off** unless `NBT_HUD_JUNCTION=1` is set. Their dark road edges (colours 7 and 9) do not show
++  on a HUD, and they have not been seen on a 6WB.
++- `NBT_HUD_INST=0` draws the same layout on the cluster screen (82/00) instead. This is a test aid.
++
++## Known open points (car checks)
++
++1. Whether 82/02 accepts nbt-aad's calls at all. If #176's ErrorAck 0x41 came from CreateInstance, ImageGetSize or
++   the 6WA handles, this profile avoids all three.
++2. The glyph box (36,12)-(83,59) is a guess. Pin it with `NBT_HUD_GLYPH`.
++3. Roundabouts use ImageAddCircle (21E), which has not been seen on a 6WB.
++4. [1] hud-texts.md: after ignition the HUD's distance text can sit too far right until `C07 00 26 00 17 02` is
++   sent. That call is not in the send list yet.
++5. Text cells: the street cell takes Hangul as UTF-16BE (encoding 00). The distance and unit cells show Latin
++   letters and digits only.
++
++## Probe first
++
++`tools/hudprobe-layouts.txt` has three `6wb-hud-*` rows for terminal 2. Run them with
++`hudprobe --visual`, as described in readme.md ("Visual HUD layout test").
++
++## References
++
++1. PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb, `findings/` (BMW F33 LCI, 6WB + HUD, 2026-12-08/09).
++2. st1ng/nbtevo-carplay-advanced, `src/hud.h` (`hud_inst`, `hud_only`, 6WB handles).
++3. Issue #176 (MINI F60 6WB: ErrorAck 0x41).
+diff --git a/milestone-7/src/cluster/hud6wa_profile.hpp b/milestone-7/src/cluster/hud6wa_profile.hpp
+index f8c1521..9a599bd 100644
+--- a/milestone-7/src/cluster/hud6wa_profile.hpp
++++ b/milestone-7/src/cluster/hud6wa_profile.hpp
+@@ -137,6 +137,56 @@ const HudProfile k6waF30 = {
+     false,                  // not verified on a car either: the cluster's look even on a 126x77 buffer
+ };
+ 
++// A BMW F-series 6WB cluster with a windscreen HUD, drawn on the HUD's own terminal 82/02 (hudterm::kInstHud6wb).
++// Opt-in as NBT_CLUSTER=6wb-hud; shadow (NBT_HUDTERM=log) unless NBT_HUDTERM=on. Not driven with this daemon yet:
++// every value below is from another program's car tests on a 6WB, not from nbt-aad.
++//   - handles: the factory navigation creates them at start-up and both terminals use the same numbers. 0x17 the
++//     guidance frame (HUD 250 x 116), 0x1A street, 0x1B distance, 0x1C unit (texts), 0x1F/0x20 the turn picture
++//     (HUD 120 x 72), double-buffered with SwitchVisibility (20E). No CreateInstance: we draw into the factory's.
++//     Source: PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb findings/cells-6wb.md (F33 LCI 6WB + HUD, 2026-12-08,
++//     "seen" = drawn and photographed), the same numbers in st1ng/nbtevo-carplay-advanced src/hud.h and
++//     JayJay3071/nbt-android-auto.
++//   - frame 0x17 hidden = nothing shows, even where the cells answer: the panel goes on before the texts.
++//   - fill 4: white by day, orange at night on that car's HUD (findings/colours.md). 7 and 9 (black) do not show on a
++//     HUD at all, so a junction view's dark road edges would vanish: junction views are off by default for this profile
++//     (nav_core, NBT_HUD_JUNCTION=1 turns them on).
++//   - edges and line width: polylines come out a fixed grey on a 6WB and line width (219) has no effect
++//     (findings/drawing-rules.md; st1ng hud.h hud_outline): the parametric arrows are filled polygons only.
++//   - texts: UTF-16BE (encoding 00) shows Hangul in the street cell. The HUD's distance and unit cells show Latin and
++//     digits only (Hangul as '?'), which the distance and unit texts are. The street is cut by width on the car:
++//     about 12 Hangul or 20 Latin capitals (findings/hud-texts.md), hence 16 here.
++//   - not used yet: 0x23/0x24 (the HUD lane cell, drawn at y 73..89 below the picture), 0x35 (distance bar, needs a
++//     229 range first), 0x21/0x22 (must stay hidden), frame 0x26 (speed-camera warning). ImageGetSize is not asked:
++//     a 6WB takes it as [handle][01] and answers 7 bytes, where hudterm::getSize sends [handle] only, and #176 (MINI
++//     6WB) logged ErrorAck 0x41 on ImageGetSize. The canvas is fixed to the measured 120 x 72 instead.
++//   - glyph: a 48 x 48 box centred in 120 x 72. A guess until seen on the car: NBT_HUD_GLYPH pins it.
++const HudProfile k6wbHud = {
++    "6wb-hud",
++    0x17,
++    0x1A, 0x1B, 0x1C,
++    0x1F, 0x20,
++    0, 0,                  // no route overlay
++    0, 0,                  // no lanes (0x23/0x24 not wired yet)
++    4,
++    3, 2, 4,               // junction colours, only with NBT_HUD_JUNCTION=1: edges dark red/dark grey, roads orange/
++                           // light grey, route white/orange (colours.md); unverified as a junction view
++    3, 4,
++    { 0, 0, 119, 71 },     // the HUD picture cell, 120 x 72 (c04 answer on the F33 LCI)
++    { 36, 12, 83, 59 },
++    { 0, 0, 0, 0 },
++    16,
++    8,
++    "-./",
++    {0}, 0,
++    false,                 // two picture buffers, swapped with 20E (seen on the F33 LCI)
++    true,                  // frame 0x17 on before writing texts
++    0,                     // distance bar 0x35 not wired
++    0, 0, 0, 0, 0,
++    false,
++};
++
++inline bool is6wbHud(const HudProfile& p) { return p.frame == 0x17 && p.bufA == 0x1F && p.bufB == 0x20; }
++
+ // #346: role-based, so it matches both the 6wa/F20 profile and the F30's HUD (whose roles are the same 1..6); the
+ // cluster's own 176x126 field is excluded by the measured size the terminal checks, and F15 by its role map.
+ // This fixed role map is independent of manually pinned drawing rectangles.
+diff --git a/milestone-7/src/cluster/hud_terminal.cpp b/milestone-7/src/cluster/hud_terminal.cpp
+index 7feeddf..416480e 100644
+--- a/milestone-7/src/cluster/hud_terminal.cpp
++++ b/milestone-7/src/cluster/hud_terminal.cpp
+@@ -60,6 +60,7 @@ Core::Core(const Config& cfg)
+       nativeGeneration_(0),
+       textRefusals_(0), lastRefusedText_(0) {
+     if (cfg_.maxInFlight == 0) cfg_.maxInFlight = 1;
++    if (!knownInst(cfg_.inst)) cfg_.inst = kInst;   // never an instance nobody has looked at
+     memset(&stats_, 0, sizeof(stats_));
+ }
+ 
+@@ -137,7 +138,7 @@ bool Core::nativeSendAllowed(const most::Msg& m, uint32_t generation, uint32_t n
+     bool payload = m.data == setVisibility(21,false) || m.data == setVisibility(22,false) ||
+                    (sendingRestore_ && (m.data == setVisibility(21,true) || m.data == setVisibility(22,true)));
+     if (!currentNative_ || !(sendingRestore_ || nativeReady()) || generation != nativeGeneration_ || m.src != self_ ||
+-        m.dst != host_ || m.fblock != kFBlock || m.inst != kInst || m.fkt != kSetVisibility || !payload) return false;
++        m.dst != host_ || m.fblock != kFBlock || m.inst != cfg_.inst || m.fkt != kSetVisibility || !payload) return false;
+     bool pending = false;
+     for (size_t i = 0; i < inFlight_.size(); ++i)
+         if (inFlight_[i].fkt == m.fkt && inFlight_[i].handle == rdBe16(&m.data[0])) {
+@@ -272,8 +273,8 @@ void Core::setHost(uint16_t host, uint32_t now) {
+     if (!isRingNode(host)) host = 0;
+     if (host == host_) return;
+     char why[64];
+-    if (host) snprintf(why, sizeof(why), "82/00 host %04X%s", host, host_ ? " (changed)" : "");
+-    else snprintf(why, sizeof(why), "no 82/00 host on a ring node in the registry");
++    if (host) snprintf(why, sizeof(why), "82/%02X host %04X%s", cfg_.inst, host, host_ ? " (changed)" : "");
++    else snprintf(why, sizeof(why), "no 82/%02X host on a ring node in the registry", cfg_.inst);
+     identityChanged();
+     host_ = host;
+     failed_ = false;
+@@ -393,7 +394,7 @@ bool Core::next(uint32_t now, most::Msg& out, bool* native) {
+     // the cluster's copy to the navigation is known as ours.
+     if (status_ == kReady && !restoring && cfg_.measureHandle && measureDue_ && !measureInFlight_) {
+         Call mc(kGetSize, getSize(cfg_.measureHandle));
+-        if (buildCall(host_, mc, tag_, cfg_.handles, out)) {
++        if (buildCall(host_, mc, tag_, cfg_.handles, out, cfg_.inst)) {
+             ++tag_;
+             measureDue_ = false;
+             measureInFlight_ = true;
+@@ -419,7 +420,7 @@ bool Core::next(uint32_t now, most::Msg& out, bool* native) {
+     if (c.afterReplies && !inFlight_.empty()) return false;
+     HandleSet allowed = cfg_.handles;
+     if (currentNative_) { allowed.allow(21); allowed.allow(22); }
+-    if (!buildCall(host_, c, tag_, allowed, out)) {   // checked at submit: only a host change could do this
++    if (!buildCall(host_, c, tag_, allowed, out, cfg_.inst)) {   // checked at submit: only a host change could do this
+         fail("a queued call no longer builds", now);
+         return false;
+     }
+@@ -486,7 +487,7 @@ void Core::finishIfDone(uint32_t now) {
+ }
+ 
+ void Core::onMessage(const most::View& m, uint32_t now) {
+-    if (m.fblock != kFBlock || m.inst != kInst || !host_) return;
++    if (m.fblock != kFBlock || m.inst != cfg_.inst || !host_) return;
+     if (self_ && m.src == self_) return;                      // our own, if the server shows them to us
+     if (self_ && m.dst == self_) {
+         if (m.src == host_) onAnswer(m, now);
+@@ -730,8 +731,9 @@ bool HudTerminal::attach(most::Client& c, bool sending) {
+         send_ = &HudTerminal::clientSend;
+         sendUser_ = this;
+     }
+-    if (sending && !c.allowSend(kFBlock, kInst)) return false;
+-    return c.addRoute(kFBlock, kInst, most::kAny, most::kAny, &HudTerminal::msgTramp, this) &&
++    const uint8_t inst = core_.inst();
++    if (sending && !c.allowSend(kFBlock, inst)) return false;
++    return c.addRoute(kFBlock, inst, most::kAny, most::kAny, &HudTerminal::msgTramp, this) &&
+            c.addRoute(kGuidanceFBlock, kGuidanceInst, kGuidanceMovedFkt, most::kAny, &HudTerminal::movedTramp, this) &&
+            c.addLinkListener(&HudTerminal::linkTramp, this) && c.addRegistryListener(&HudTerminal::regTramp, this);
+ }
+@@ -913,7 +915,7 @@ void HudTerminal::onLink(bool up, uint16_t self) {
+ }
+ 
+ void HudTerminal::onRegistry(const std::vector<most::RegistryEntry>& reg) {
+-    uint16_t host = terminalHost(reg);
++    uint16_t host = terminalHost(reg, core_.inst());
+     pthread_mutex_lock(&lock_);
+     core_.setHost(host, nowMs());
+     wake();
+diff --git a/milestone-7/src/cluster/hud_terminal.hpp b/milestone-7/src/cluster/hud_terminal.hpp
+index bf7ea0f..9a0a9a9 100644
+--- a/milestone-7/src/cluster/hud_terminal.hpp
++++ b/milestone-7/src/cluster/hud_terminal.hpp
+@@ -3,7 +3,7 @@
+ #ifndef CLUSTER_HUD_TERMINAL_HPP
+ #define CLUSTER_HUD_TERMINAL_HPP
+ 
+-// The MOST transport for the cluster's HUDTerminal (FB 82/00, cluster/hudterm.hpp). A cluster driver hands it batches
++// The MOST transport for the cluster's HUDTerminal (FB 82/00, or 82/02 with Config::inst, cluster/hudterm.hpp). A cluster driver hands it batches
+ // of calls; it sends them to the registry's host of 82/00, matches the cluster's answers, and steps aside whenever the
+ // factory navigation uses the terminal. It knows nothing of what is drawn: the handles it may use and the factory's
+ // frame instance come from the driver's profile.
+@@ -81,8 +81,11 @@ struct Config {
+     uint16_t measureHandle;  // ImageGetSize is asked for this handle once the terminal is ready, for the driver to fit
+                              // its box to the cluster's real buffer (0 = don't; the shadow mode leaves it 0)
+     bool nativeBars;         // fixed compact 6WA roles: optional guarded hides after a main drawing batch
++    uint8_t inst;            // the HUDTerminal instance: kInst (82/00) or kInstHud6wb (82/02, a 6WB's HUD). Calls, the
++                             // route, the registry host and the factory navigation's traffic are all on this one only
+     Config() : navFrame(-1), replyMs(10000), copyMs(1500), navQuietMs(5000), maxInFlight(8), maxBatch(32),
+-               logBatches(false), measureHandle(0), nativeBars(false) {}
++               logBatches(false), measureHandle(0), nativeBars(false),
++               inst(kInst) {}
+ };
+ 
+ // What a batch draws: its own slot's waiting batch is the only one it may take the place of or merge into.
+@@ -151,6 +154,7 @@ public:
+     bool waiting(int slot) const;
+     uint32_t epoch() const { return epoch_; }      // changes whenever submitted work was dropped
+     uint16_t host() const { return host_; }
++    uint8_t inst() const { return cfg_.inst; }
+     uint16_t selfAddress() const { return self_; }
+     // The cluster's answer to the measureHandle ImageGetSize, once it has arrived; false until then.
+     bool measuredSize(int& w, int& h) const;
+diff --git a/milestone-7/src/cluster/hudterm.hpp b/milestone-7/src/cluster/hudterm.hpp
+index cfe18aa..7aab196 100644
+--- a/milestone-7/src/cluster/hudterm.hpp
++++ b/milestone-7/src/cluster/hudterm.hpp
+@@ -24,8 +24,9 @@
+ //     each item as it is added, so they stay set after the call. Fill colour is a colour index, not RGB.
+ //   - IsVisible (205) got no answer on the car, so it is not in the send list.
+ //
+-// Hard limits, checked when a call is built rather than trusted to the caller: FBlock 82 instance 00, op
+-// StartResultAck, to the registry's host of 82/00, which must be a ring node (0x0100..0x0FFF); only the functions in
++// Hard limits, checked when a call is built rather than trusted to the caller: FBlock 82 instance 00 (or 02, the 6WB's
++// HUD, when the terminal is configured for it), op
++// StartResultAck, to the registry's host of that instance, which must be a ring node (0x0100..0x0FFF); only the functions in
+ // payloadShapeOk(), each with its exact payload shape; only the handles the cluster's profile allows.
+ 
+ #include "most/ids.hpp"
+@@ -41,7 +42,12 @@ namespace nbt {
+ namespace hudterm {
+ 
+ const uint8_t kFBlock = 0x82;
+-const uint8_t kInst = 0x00;
++const uint8_t kInst = 0x00;      // the default instance: the 6WA's (and a 6WB's cluster screen)
++// A 6WB with a windscreen HUD hosts a second HUDTerminal, 82/02, in the same cluster (MOST device 0x0101): 82/00 is the
++// cluster screen, 82/02 the HUD (PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb findings/cells-6wb.md, F33 LCI;
++// st1ng/nbtevo-carplay-advanced src/hud.h "hud_only"). Only these two are known; anything else is refused.
++const uint8_t kInstHud6wb = 0x02;
++inline bool knownInst(uint8_t inst) { return inst == kInst || inst == kInstHud6wb; }
+ 
+ // Each time the iDrive setting moves the guidance between the HUD and the cluster, the cluster tells the navigation on
+ // FBlock 0x52 inst 00, function 0xCFF (sabifa's capture, #255); the HUDTerminal itself reports nothing. The picture
+@@ -106,9 +112,10 @@ inline void putBe32(std::vector<uint8_t>& v, int32_t x) {
+     v.push_back((uint8_t)(u >> 24)); v.push_back((uint8_t)(u >> 16)); v.push_back((uint8_t)(u >> 8)); v.push_back((uint8_t)u);
+ }
+ 
+-// The host of 82/00 in a registry, or 0 if there is none or it is not a ring node.
+-inline uint16_t terminalHost(const std::vector<most::RegistryEntry>& reg) {
+-    const most::RegistryEntry* e = most::findRegistryEntry(reg, most::registryKey(kFBlock, kInst));
++// The host of 82/<inst> in a registry, or 0 if there is none, it is not a ring node, or inst is not a known terminal.
++inline uint16_t terminalHost(const std::vector<most::RegistryEntry>& reg, uint8_t inst = kInst) {
++    if (!knownInst(inst)) return 0;
++    const most::RegistryEntry* e = most::findRegistryEntry(reg, most::registryKey(kFBlock, inst));
+     return (e && isRingNode(e->address)) ? e->address : 0;
+ }
+ 
+@@ -351,15 +358,16 @@ inline bool callOk(const Call& c, const HandleSet& allowed) {
+ 
+ // The MOST message for one call, without the sender address: most::Client::send fills that in from its registration.
+ // False, with out untouched, when a limit is broken.
+-inline bool buildCall(uint16_t host, const Call& c, uint32_t tag, const HandleSet& allowed, most::Msg& out) {
+-    if (!isRingNode(host) || !callOk(c, allowed)) return false;
++inline bool buildCall(uint16_t host, const Call& c, uint32_t tag, const HandleSet& allowed, most::Msg& out,
++                      uint8_t inst = kInst) {
++    if (!isRingNode(host) || !knownInst(inst) || !callOk(c, allowed)) return false;
+     out.txType = 0;
+     out.varTag = 1;
+     out.varVal = 0;
+     out.dst = host;
+     out.src = 0;
+     out.fblock = kFBlock;
+-    out.inst = kInst;
++    out.inst = inst;
+     out.fkt = c.fkt;
+     out.opType = most::kOpStartResultAck;
+     out.hdrTag = tag;
+diff --git a/milestone-7/src/cluster/nav_core.cpp b/milestone-7/src/cluster/nav_core.cpp
+index 254d3ee..4b8ed85 100644
+--- a/milestone-7/src/cluster/nav_core.cpp
++++ b/milestone-7/src/cluster/nav_core.cpp
+@@ -558,18 +558,35 @@ bool KombiNav::createDisplay(const char* id, most::Client* most) {
+         stopHint_ = "unsupported Guidance endpoint, or a changed instance handle: NBT_KOMBI_NAV_HANDLE";
+         return true;
+     }
+-    if (!strcmp(id, "6wa") || !strcmp(id, "6wa-f15") || !strcmp(id, "6wa-f30")) {
++    const bool sixwbHud = !strcmp(id, "6wb-hud");
++    if (!strcmp(id, "6wa") || !strcmp(id, "6wa-f15") || !strcmp(id, "6wa-f30") || sixwbHud) {
+         if (!most) {
+             printf("[KombiNav] NBT_CLUSTER=%s: no MOST client to send through: cluster arrows disabled\n", id);
+             return false;
+         }
+         const char* h = getenv("NBT_HUDTERM");
+-        shadow_ = h && *h && strcmp(h, "on") != 0;
+-        if (shadow_ && strcmp(h, "log") != 0)
++        // 6wb-hud has not been driven with this daemon: it only sends with an explicit NBT_HUDTERM=on.
++        shadow_ = sixwbHud ? !(h && !strcmp(h, "on")) : (h && *h && strcmp(h, "on") != 0);
++        if (shadow_ && h && *h && strcmp(h, "log") != 0 && strcmp(h, "on") != 0)
+             printf("[KombiNav] NBT_HUDTERM=%s unknown (log, on): shadow mode, nothing is sent\n", h);
++        else if (shadow_ && sixwbHud && !(h && *h))
++            printf("[KombiNav] NBT_CLUSTER=6wb-hud: shadow mode by default, nothing is sent (NBT_HUDTERM=on sends)\n");
+         hudterm::HudProfile p = hudterm::k6wa;
+         if (!strcmp(id, "6wa-f15")) p = hudterm::k6waF15;
+         if (!strcmp(id, "6wa-f30")) p = hudterm::k6waF30;
++        uint8_t inst = hudterm::kInst;
++        if (sixwbHud) {
++            p = hudterm::k6wbHud;
++            inst = hudterm::kInstHud6wb;
++            // NBT_HUD_INST=0 draws the same layout on the 6WB's cluster screen (82/00) instead: a test aid only.
++            const char* ie = getenv("NBT_HUD_INST");
++            if (ie && *ie) {
++                if (!strcmp(ie, "0")) inst = hudterm::kInst;
++                else if (strcmp(ie, "2") != 0) printf("[KombiNav] NBT_HUD_INST=%s unknown (0, 2): 82/02 kept\n", ie);
++            }
++            // Junction views need dark road edges a HUD cannot show and have not been seen on a 6WB: on only by request.
++            if (envFlag("NBT_HUD_JUNCTION") != 1) settings_.junction = false;
++        }
+         hudterm::applyHudEnv(p);
+         printf("[KombiNav] HUD %s: start canvas %d,%d-%d,%d glyph %d,%d-%d,%d fill %u (fitted to the cluster's own "
+                "picture buffer at start; NBT_HUD_CANVAS/GLYPH/FILL pin it)\n",
+@@ -582,7 +599,10 @@ bool KombiNav::createDisplay(const char* id, most::Client* most) {
+         c.logBatches = !shadow_;
+         // 32 unless this terminal opts into a path that builds more calls than that (see hudterm::batchCap)
+         c.maxBatch = hudterm::batchCap(p, settings_.hud_lanes == kHudLanesOn || envFlag("NBT_HUD_LANES") == 1);
+-        c.measureHandle = shadow_ ? 0 : (p.singlePicture ? p.bufB : p.bufA);   // ask the buffer's real size once ready; the display fits the box to it
++        c.inst = inst;
++        // ask the buffer's real size once ready; the display fits the box to it. Not on a 6WB: it wants another request
++        // form (hud6wa_profile.hpp k6wbHud), so its measured 120 x 72 is fixed in the profile.
++        c.measureHandle = (shadow_ || hudterm::is6wbHud(p)) ? 0 : (p.singlePicture ? p.bufB : p.bufA);
+         if (p.panelBeforeText) {
+             settings_.show_departure = true;
+             settings_.clear_route_end = true;
+@@ -594,11 +614,11 @@ bool KombiNav::createDisplay(const char* id, most::Client* most) {
+             return false;
+         }
+         display_ = new Hud6waDisplay(*terminal_, p, shadow_);
+-        target_ = "HUDTerminal 82/00 on MOST";
++        target_ = inst == hudterm::kInstHud6wb ? "HUDTerminal 82/02 (6WB HUD) on MOST" : "HUDTerminal 82/00 on MOST";
+         stopHint_ = "a call failed, or this cluster is not laid out like the selected HUD profile: see the [HudTerm] lines";
+         return true;
+     }
+-    printf("[KombiNav] NBT_CLUSTER=%s unknown (j29, g30, 6wa, 6wa-f15, 6wa-f30): cluster arrows disabled\n", id);
++    printf("[KombiNav] NBT_CLUSTER=%s unknown (j29, g30, 6wa, 6wa-f15, 6wa-f30, 6wb-hud): cluster arrows disabled\n", id);
+     return false;
+ }
+ 
+diff --git a/milestone-7/src/cluster/nav_core.hpp b/milestone-7/src/cluster/nav_core.hpp
+index 582352d..60426ee 100644
+--- a/milestone-7/src/cluster/nav_core.hpp
++++ b/milestone-7/src/cluster/nav_core.hpp
+@@ -160,6 +160,8 @@ private:
+ //   j29 / g30      the shared SOME/IP Guidance driver; default selected by CLUSTER_PROFILE
+ //   6wa            an F-series 6WA's MOST HUDTerminal (cluster/hud6wa_display.hpp), through the MOST client passed to
+ //                  start(); NBT_HUDTERM=log runs it in shadow mode: worked out and logged, nothing sent
++//   6wb-hud        the same driver on a 6WB's HUD terminal 82/02 (hud6wa_profile.hpp k6wbHud); shadow mode unless
++//                  NBT_HUDTERM=on
+ // The 6WA's own transport also sees the factory navigation drawing, and the worker yields to that as it does to an
+ // iDrive route in the system log.
+ class KombiNav {
+diff --git a/milestone-7/tests/test_hud6wa.cpp b/milestone-7/tests/test_hud6wa.cpp
+index d4d107d..9148e6b 100644
+--- a/milestone-7/tests/test_hud6wa.cpp
++++ b/milestone-7/tests/test_hud6wa.cpp
+@@ -506,6 +506,68 @@ static void testLineWidth() {
+     assert(bp.calls.size() == 1 + 1 + 2 + 2 + 3 + 3 + 1);
+ }
+ 
++// 6wb-hud (k6wbHud): the factory's 6WB handles on 82/02. Every maneuver type builds a batch of allowed calls only,
++// drawn into the hidden picture buffer and swapped with SwitchVisibility, the frame on before the texts, nothing the
++// 6WB is not known to take (line width, ImageGetSize, the potentiometer), and every point near the 120 x 72 cell.
++static void testSixwbHudBatches() {
++    const HudProfile& p = k6wbHud;
++    assert(strcmp(p.name, "6wb-hud") == 0 && is6wbHud(p) && !is6wbHud(k6wa) && !is6wbHud(k6waF15));
++    assert(p.frame == 0x17 && p.street == 0x1A && p.distance == 0x1B && p.unit == 0x1C);
++    assert(p.bufA == 0x1F && p.bufB == 0x20 && !p.singlePicture && p.panelBeforeText);
++    assert(!p.routeA && !p.routeB && !p.laneA && !p.laneB && !p.distanceBar && !p.farFrame && !p.nHide);
++    assert(!p.bmwFarLook && !compactNativeBarProfile(p));
++    assert(p.canvas.x1 == 119 && p.canvas.y1 == 71);
++    HandleSet h = handlesOf(p);
++    const int mine[] = {0x17, 0x1A, 0x1B, 0x1C, 0x1F, 0x20};
++    for (int i = 1; i <= kMaxHandle; ++i) {
++        bool expected = false;
++        for (size_t k = 0; k < sizeof(mine) / sizeof(mine[0]); ++k) expected = expected || mine[k] == i;
++        assert(h.has(i) == expected);                  // 0x21/0x22 (side masks) and 0x23.. never
++    }
++    assert(batchCap(p, false) == kDefaultMaxBatch);
++
++    FakePort port(p);
++    Hud6waDisplay display(port, p, false);
++    display.setSettings(arrows());
++    uint16_t shown = 0x20;
++    for (int type = 1; type <= 46; ++type) {
++        port.batches.clear();
++        NavView v = view(type, "Testroad", "300", 1, 300);
++        assert(display.showManeuver(v, type, true, type == 1) == ClusterDisplay::kOk);
++        assert(!port.batches.empty());
++        for (size_t n = 0; n < port.batches.size(); ++n) {
++            const Batch& b = port.batches[n];
++            bool frameOn = false, text = false;
++            for (size_t i = 0; i < b.calls.size(); ++i) {
++                const Call& c = b.calls[i];
++                assert(c.fkt != kSetLineWidth && c.fkt != kGetSize && c.fkt != kPotentiometerSetValue);
++                if (c.fkt == kSetVisibility && c.handle() == 0x17) frameOn = c.payload[2] == 1;
++                if (c.fkt == kTextareaSetText) {
++                    assert(frameOn);
++                    text = true;
++                }
++                if (c.fkt == kAddPolygon) {
++                    assert(c.handle() == (shown == 0x20 ? 0x1F : 0x20));   // the hidden buffer
++                    for (size_t k = 6; k + 3 < c.payload.size(); k += 4) {
++                        int x = (int16_t)rdBe16(&c.payload[k]), y = (int16_t)rdBe16(&c.payload[k + 2]);
++                        assert(x >= -2 && x <= 121 && y >= -2 && y <= 73);
++                    }
++                }
++                if (c.fkt == kSwitchVisibility) {
++                    assert(rdBe16(&c.payload[0]) == shown);
++                    shown = rdBe16(&c.payload[2]);
++                }
++            }
++            if (n + 1 == port.batches.size()) assert(text);
++        }
++        assert(display.visibleBuffer() == shown);
++    }
++    assert(display.clear(NULL));
++    const Batch& clear = port.batches.back();
++    assert(clear.calls.back().fkt == kSetVisibility && clear.calls.back().handle() == 0x17 &&
++           clear.calls.back().payload[2] == 0 && clear.calls.back().afterReplies);
++}
++
+ static void testF15Batches() {
+     assert(k6wa.glyph.x0 == 70 && !k6wa.singlePicture);
+     assert(k6waF15.bufA == 4 && k6waF15.bufB == 5 && k6waF15.singlePicture);
+@@ -3119,6 +3181,69 @@ static void runKombiNav(bool shadow) {
+     rmdir(dir);
+ }
+ 
++// NBT_CLUSTER=6wb-hud end to end over the fake MOST client: without NBT_HUDTERM (and with "log") nothing is sent; with
++// NBT_HUDTERM=on the calls go to 82/02 and none to 82/00 (both in the registry, as in a 6WB with a HUD).
++static void runKombiNav6wbHud(const char* hudterm, bool expectSend) {
++    char dir[] = "/tmp/hud6wb_testXXXXXX";
++    assert(mkdtemp(dir));
++    std::string shown = std::string(dir) + "/shown";
++    KombiNav::kFlagFile = "/nonexistent/kombi-nav";
++    KombiNav::kManualFile = "/nonexistent/kombi-nav";
++    KombiNav::kShownFile = shown.c_str();
++    setenv("NBT_KOMBI_NAV", "1", 1);
++    setenv("NBT_KOMBI_NAV_YIELD", "0", 1);
++    setenv("NBT_CLUSTER", "6wb-hud", 1);
++    if (hudterm) setenv("NBT_HUDTERM", hudterm, 1);
++    else unsetenv("NBT_HUDTERM");
++    fake_dsi::reset();
++    {
++        most::Client client;
++        KombiNav nav;
++        nav.start(&client);
++        assert(strcmp(nav.clusterName(), "6wb-hud") == 0);
++        assert(client.start("T"));
++        fake_dsi::attach();
++        std::vector<uint8_t> resp;
++        most::putLe32(resp, 77);
++        most::putLe16(resp, 0x2077);
++        fake_dsi::data(most::kInfoClientResponse, &resp[0], (uint32_t)resp.size());
++        std::vector<uint8_t> reg;
++        most::putLe32(reg, 2);
++        most::putLe16(reg, 0x0101); most::putLe16(reg, most::registryKey(0x82, 0));
++        most::putLe16(reg, 0x0101); most::putLe16(reg, most::registryKey(0x82, 2));
++        fake_dsi::data(most::kAttrRegistry, &reg[0], (uint32_t)reg.size());
++        kntest::Bytes s1 = kntest::status(1), st = kntest::navState(8, "Testroad Alpha"),
++                      cp = kntest::curPos(300, "300", 1);
++        KombiNav::navStatusCallback(0x8003, &s1[0], s1.size(), &nav);
++        KombiNav::navStatusCallback(0x8006, &st[0], st.size(), &nav);
++        KombiNav::navStatusCallback(0x8007, &cp[0], cp.size(), &nav);
++        usleep(1000000);
++        nav.stop();
++        fake_dsi::detach();
++    }
++    size_t inst0 = 0, inst2 = 0, sizes = 0;
++    for (size_t i = 0; i < fake_dsi::calls.size(); ++i) {
++        const fake_dsi::Call& c = fake_dsi::calls[i];
++        if (c.kind != fake_dsi::Call::kRequest || c.id != most::kReqProcessMessage || c.payload.size() < 4) continue;
++        most::View v;
++        if (!most::parseView(&c.payload[4], c.payload.size() - 4, v) || v.fblock != kFBlock) continue;
++        if (v.fkt == kGetSize) ++sizes;
++        else if (v.inst == 2) ++inst2;
++        else ++inst0;
++    }
++    printf("KombiNav 6wb-hud NBT_HUDTERM=%s: %u calls to 82/02, %u to 82/00\n", hudterm ? hudterm : "(unset)",
++           (unsigned)inst2, (unsigned)inst0);
++    assert(inst0 == 0 && sizes == 0);
++    if (expectSend) assert(inst2 >= 8);
++    else assert(inst2 == 0);
++    unsetenv("NBT_CLUSTER");
++    unsetenv("NBT_HUDTERM");
++    unsetenv("NBT_KOMBI_NAV");
++    unsetenv("NBT_KOMBI_NAV_YIELD");
++    unlink(shown.c_str());
++    rmdir(dir);
++}
++
+ // KombiNav with only "now playing in the cluster" on (the arrows off): the line goes out to 82/00, and nothing does
+ // while the setting is off.
+ static size_t runKombiMedia(bool on) {
+@@ -5464,6 +5589,7 @@ int main() {
+     testShowBatches();
+     testLineWidth();
+     testF15Batches();
++    testSixwbHudBatches();
+     testF30Profile();
+     testF15RouteRestart();
+     testClearBatch();
+@@ -5540,6 +5666,10 @@ int main() {
+     testCoreIdle();
+     runKombiNav(true);
+     runKombiNav(false);
++    runKombiNav6wbHud(NULL, false);
++    runKombiNav6wbHud("log", false);
++    runKombiNav6wbHud("junk", false);
++    runKombiNav6wbHud("on", true);
+     assert(runKombiMedia(false) == 0);
+     assert(runKombiMedia(true) >= 8);                            // the idle picture's calls, up to 8 in flight unanswered
+     testKombiNavUnknownCluster();
+diff --git a/milestone-7/tests/test_hud_terminal.cpp b/milestone-7/tests/test_hud_terminal.cpp
+index 3294bd7..66c7d2d 100644
+--- a/milestone-7/tests/test_hud_terminal.cpp
++++ b/milestone-7/tests/test_hud_terminal.cpp
+@@ -521,6 +521,49 @@ static void testCopiesIgnored() {
+     assert(k.status() == kNavActive && k.stats().navMsgs == 1);
+ }
+ 
++// A terminal on 82/02 (the 6WB's HUD): its calls go to 82/02, its answers are matched there, and the factory
++// navigation is seen there only. Traffic on 82/00 (the 6WB's cluster screen) is another terminal's.
++static void testInstanceHud6wb() {
++    Config c;
++    c.handles.allow(0x17); c.handles.allow(0x1A); c.handles.allow(0x1F); c.handles.allow(0x20);
++    c.navFrame = 0x17;
++    c.inst = kInstHud6wb;
++    Core k(c);
++    assert(k.inst() == 0x02);
++    k.setLink(true, kSelf, 0);
++    k.setHost(kHost, 0);
++    assert(k.status() == kReady);
++    Batch b("6wb", true);
++    b.add(kRemoveAllItems, removeAllItems(0x1F));
++    b.add(kSwitchVisibility, switchVisibility(0x20, 0x1F));
++    b.add(kSetVisibility, setVisibility(0x17, true));
++    b.add(kTextareaSetText, setText(0x1A, "A"));
++    assert(k.submit(b, 10) == kQueued);
++    most::Msg m;
++    int n = 0;
++    while (k.next(10, m)) {
++        assert(m.fblock == 0x82 && m.inst == 0x02 && m.dst == kHost);
++        Wire a = answer(m);
++        a.v.inst = 0x02;
++        k.onMessage(a.v, 11);
++        ++n;
++    }
++    assert(n == 4 && k.stats().batchesDone == 1 && k.stats().answers == 4 && k.status() == kReady);
++
++    Wire cluster = navAnswer(kSetVisibility, setVisibility(0x17, true));   // 82/00: the cluster screen's navigation
++    k.onMessage(cluster.v, 5000);                                            // past the copy window
++    assert(k.status() == kReady && k.stats().navMsgs == 0);
++    Wire hud = navAnswer(kSetVisibility, setVisibility(0x17, true));
++    hud.v.inst = 0x02;                                                       // 82/02: the HUD's
++    k.onMessage(hud.v, 5001);
++    assert(k.status() == kNavActive && k.stats().navMsgs == 1);
++
++    Config bad = c;
++    bad.inst = 0x01;                                                         // unknown: falls back to 82/00
++    Core kb(bad);
++    assert(kb.inst() == kInst);
++}
++
+ static void testOwnAndForeignIgnored() {
+     Core k = readyCore();
+     Wire own(kSelf, kHost, kSetVisibility, most::kOpStartResultAck, setVisibility(kFrame, true));
+@@ -1109,6 +1152,7 @@ int main() {
+     testEpoch();
+     testCopiesIgnored();
+     testOwnAndForeignIgnored();
++    testInstanceHud6wb();
+     testNavTakeoverMidBatch();
+     testNavFinishes();
+     testNavClaim();
+diff --git a/milestone-7/tests/test_hudterm.cpp b/milestone-7/tests/test_hudterm.cpp
+index e894f4b..bc42573 100644
+--- a/milestone-7/tests/test_hudterm.cpp
++++ b/milestone-7/tests/test_hudterm.cpp
+@@ -152,6 +152,33 @@ static void testTerminalHost() {
+     reg[1].address = 0x0123;
+     reg[1].key = most::registryKey(0x82, 0x01);                           // another instance
+     assert(terminalHost(reg) == 0);
++    assert(terminalHost(reg, 0x01) == 0);                                 // not a known terminal: never looked up
++    // A 6WB with a HUD: 82/00 the cluster screen and 82/02 the HUD, both in the cluster (device 0101).
++    reg[1].key = most::registryKey(0x82, 0x00);
++    reg[1].address = 0x0101;
++    e.address = 0x0101; e.key = most::registryKey(0x82, kInstHud6wb); reg.push_back(e);
++    assert(terminalHost(reg) == 0x0101 && terminalHost(reg, kInstHud6wb) == 0x0101);
++    reg.erase(reg.begin() + 1);                                           // only 82/02 left
++    assert(terminalHost(reg) == 0 && terminalHost(reg, kInstHud6wb) == 0x0101);
++}
++
++// 82/02, the 6WB's HUD: the same checks, on the other instance; nothing but 00 and 02 is ever built.
++static void testBuildCallInstance() {
++    HandleSet hs;
++    hs.allow(0x17);
++    hs.allow(0x1F);
++    hs.allow(0x20);
++    most::Msg m;
++    assert(knownInst(0) && knownInst(2) && !knownInst(1) && !knownInst(3));
++    assert(buildCall(0x0101, Call(kSwitchVisibility, switchVisibility(0x20, 0x1F)), 7, hs, m, kInstHud6wb));
++    assert(m.fblock == 0x82 && m.inst == 0x02 && m.dst == 0x0101 && bytesAre(m.data, "00 20 00 1F"));
++    m.fkt = 0xABC;
++    assert(!buildCall(0x0101, Call(kSetVisibility, setVisibility(0x17, true)), 7, hs, m, 0x01));
++    assert(!buildCall(0x0101, Call(kSetVisibility, setVisibility(0x17, true)), 7, hs, m, 0x03));
++    assert(!buildCall(0x0101, Call(kSetVisibility, setVisibility(0x21, true)), 7, hs, m, kInstHud6wb));  // 0x21: not ours
++    assert(m.fkt == 0xABC);
++    assert(buildCall(0x0101, Call(kSetVisibility, setVisibility(0x17, true)), 7, hs, m));      // default: 82/00
++    assert(m.inst == 0x00);
+ }
+ 
+ static void testRecentCalls() {
+@@ -184,6 +211,7 @@ int main() {
+     testShapes();
+     testBuildCall();
+     testTerminalHost();
++    testBuildCallInstance();
+     testRecentCalls();
+     printf("test_hudterm: all passed\n");
+     return 0;
+diff --git a/milestone-7/tools/hudprobe-layouts.txt b/milestone-7/tools/hudprobe-layouts.txt
+index ad502bd..b894d72 100644
+--- a/milestone-7/tools/hudprobe-layouts.txt
++++ b/milestone-7/tools/hudprobe-layouts.txt
+@@ -9,3 +9,7 @@ mini            0        1     6       35   15  85    65     4
+ 6wa-bounds      2        1     6       0    0   199   129    4
+ mini            2        1     6       35   15  85    65     4
+ 6wb-bounds      2        0x17  0x1F    0    0   220   157    4
++# 6WB + windscreen HUD (NBT_CLUSTER=6wb-hud): the HUD's picture cell is 120 x 72 on 82/02 (F33 LCI, PirouetteFlip findings)
++6wb-hud-pic     2        0x17  0x1F    0    0   119   71     4
++6wb-hud-glyph   2        0x17  0x1F    36   12  83    59     4
++6wb-hud-swap    2        0x17  0x1F    36   12  83    59     4      0x20
+-- 
+2.43.0
+
