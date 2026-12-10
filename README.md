@@ -1,0 +1,38 @@
+# BMW F36 무선 Android Auto (nbt-aad)
+
+BMW F36 차량에서 nbt-aad로 무선 Android Auto를 연결한 과정과 기록을 모은 저장소입니다.
+
+## 차량 / 환경
+
+| 항목 | 값 |
+|---|---|
+| 차량 | BMW F36 420d Gran Coupé LCI (2018) |
+| 헤드유닛 | NBT Evo ID6, 펌웨어 `NBTevo_N18032I` |
+| 클러스터 | 6WB + HUD |
+| 소프트웨어 | nbt-aad v1.9.131 (TurboCode installer로 설치) |
+| 휴대폰 | Samsung Galaxy S25+, My BMW 앱 설치 상태 |
+
+## 증상과 해결
+
+- 증상: USB Android Auto는 동작, 무선은 연결되지 않음.
+- 원인(로그 기준): 휴대폰이 연 Bluetooth SPP 링크가 Android Auto가 아니라 BMW 컴패니언 앱(BCL) 링크였음. nbt-aad 로그에 `this Bluetooth serial link is the BMW/Toyota companion app (BCL), not Android Auto` 출력.
+- 해결:
+  1. iDrive와 휴대폰 양쪽에서 Bluetooth 페어링 삭제, Android Auto의 이전 연결 차량에서도 삭제.
+  2. iDrive AA 설정: USB AA 끔, Use WiFi Direct Network 켬.
+  3. 재페어링 시 iDrive 서비스 선택 화면에서 **"Apps"(My BMW 앱) 체크 해제**, Phone/Audio는 유지.
+  4. 무선 Android Auto 즉시 연결됨.
+
+## 파일
+
+- [`docs/github-issue-draft-bcl-wireless.md`](docs/github-issue-draft-bcl-wireless.md): upstream nbt-aad 프로젝트에 올릴 GitHub 이슈 초안(영문). upstream 이슈 #37, #426, #239 참조.
+- [`docs/idrive6-aa-verification.html`](docs/idrive6-aa-verification.html): iDrive 6 Android Auto 관련 기존 문서의 주장 검증 보고서(HTML, 2026-12-08 작성).
+
+## 미검증 (확인 필요)
+
+- 콜드 스타트마다 무선으로 재연결되는지.
+- "Apps" 체크 해제로 잃는 My BMW 기능 범위. 원격 서비스는 차량 자체 모뎀을 쓰므로 영향 없을 것으로 추정.
+- 6WB 클러스터 턴바이턴 화살표: v1.9.131은 `NBT_CLUSTER=6wb`를 인식하지 않음(로그상 지원값: j29, g30, 6wa, 6wa-f15, 6wa-f30).
+
+## 출처
+
+`jclee0820/forpublicofficerinschools`의 `ccr-809491d7-2c7e2x` 브랜치(커밋 `afdccec`, `83e3b23`, `622d08a`)에서 옮겨 온 파일입니다. 원본 브랜치는 삭제하지 않았습니다.

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iDrive 6 AA 검증 보고</title>
+<meta name="claude:search" content="BMW F36 iDrive 6(NBT Evo)에 오픈소스 안드로이드 오토를 설치한 뒤, 이전 대화 문서의 주장을 GitHub 원문과 대조한 검증 보고서. 확인·수정·미검증 항목 표, 무선 연결과 6WB HUD 진단 순서, 수정된 nbt-aad.env 설정을 담았다. 한지색 바탕과 먹색 표지, 옥색·주홍 강조의 기술 문서.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 건조한 정비 기술 문서. 결론 먼저, 근거는 원문 인용.
+   IDEA: 정비소 점검 기록지 — 항목별 판정(확인·수정·미검증)과 조치 순서.
+   PICTURE: 무선 연결 진단 흐름도(설정 → 로그 → 분기), 첫 화면 아래 바로.
+   COLOUR and TYPE: 운도테마 — 한지 #F7F5F0 본문, 먹색 표지, 옥색 주·주홍 보조, 오행 5색 띠. Gowun Batang 제목 / Noto Sans KR 본문.
+   LAYOUT: 표지 밴드 → 판정 요약 → 흐름도 → 표 3종 → 조치 → 설정 → 출처. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F7F5F0,#111317);--card:light-dark(#FFFFFF,#181B21);--soft:light-dark(#F1EDE5,#20242C);
+--ink:light-dark(#18191B,#F3F1EC);--ink2:light-dark(#4A4843,#C5C1B8);--line:light-dark(#E4DFD5,#2B303A);
+--jade:light-dark(#1B7A6E,#34B3A0);--jade-s:light-dark(#DFE7E2,rgba(52,179,160,.14));
+--ver:light-dark(#C94A38,#E56B59);--ver-s:light-dark(#F2E2DC,rgba(229,107,89,.15));
+--indigo:light-dark(#2F3E8F,#7B8CE6);--indigo-s:light-dark(rgba(47,62,143,.10),rgba(123,140,230,.15));
+--ochre:light-dark(#B57B27,#E0A84B);--metal:light-dark(#94A3B8,#B8C2D1);
+--on:light-dark(#FFFFFF,#111317);
+--sh:light-dark(0 4px 16px rgba(24,25,27,.06),0 4px 20px rgba(0,0,0,.35));
+--serif:"Gowun Batang","Noto Serif KR",serif;--sans:"Noto Sans KR","Malgun Gothic",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink2);font:500 16px/1.65 var(--sans);overflow-x:clip;word-break:keep-all}
+h1,h2,h3{font-family:var(--serif);color:var(--ink);font-weight:700;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.2;margin-bottom:8px}
+h3{font-size:19px;line-height:1.35}
+a{color:var(--jade);text-underline-offset:3px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:6px;overflow-wrap:anywhere;color:var(--ink)}
+.wrap{max-width:1180px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.lead{max-width:68ch;margin:0 0 20px}
+.cover{position:relative;background:radial-gradient(circle at 20% 0%,#232A3A 0%,#14171E 55%,#0D0F14 100%);color:#B6B2A8;padding:clamp(40px,7vw,88px) max(5vw,16px) clamp(32px,5vw,56px) calc(max(5vw,16px) + 20px)}
+.cover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;background:linear-gradient(#34B3A0 0 20%,#E56B59 20% 40%,#E0A84B 40% 60%,#B8C2D1 60% 80%,#7B8CE6 80%)}
+.cover h1{color:#F8F6F1;font-size:clamp(32px,5vw,50px);line-height:1.12;letter-spacing:-.02em;max-width:20ch}
+.cover p{max-width:62ch;margin:18px 0 0;font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.chip{border:1px solid #3A4150;color:#F8F6F1;border-radius:999px;padding:4px 14px;font-size:14px}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--card);box-shadow:var(--sh);position:relative;z-index:2}
+.nav a{flex:none;text-decoration:none;color:var(--ink2);padding:8px 12px;border-radius:999px;font-size:14px}
+.nav a:hover,.nav a:focus-visible{background:var(--jade-s);color:var(--ink);outline:none}
+@media(min-width:900px){.nav{position:sticky;top:0}}
+.verdict{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.v{background:var(--card);box-shadow:var(--sh);border-radius:20px;padding:20px 24px}
+.v b{display:block;font:700 clamp(40px,6vw,60px)/1 var(--serif)}
+.v span{display:block;margin-top:8px;color:var(--ink);font-weight:700}
+.v small{display:block;font-size:14px;color:var(--ink2)}
+.v.ok b{color:var(--jade)}.v.fix b{color:var(--ver)}.v.unk b{color:var(--indigo)}
+.callout{background:var(--jade-s);border-radius:20px;padding:20px 24px;color:var(--ink);font-weight:700;margin-top:20px}
+.callout.warn{background:var(--ver-s)}
+.callout p{margin:6px 0 0;font-weight:500;color:var(--ink2)}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px;align-items:stretch}
+.step{position:relative;background:var(--card);box-shadow:var(--sh);border-radius:20px;padding:20px}
+.step:not(:last-child)::after{content:"→";position:absolute;right:-13px;top:50%;transform:translateY(-50%);color:var(--jade);font-weight:700;z-index:1}
+.num{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:14px;background:var(--ver);color:var(--on);font:700 15px/1 var(--sans);margin-bottom:10px}
+.step p{margin:6px 0 0;font-size:15px}
+.branch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.br{border-radius:20px;padding:18px 20px;color:var(--ink)}
+.br.a{background:var(--ver-s)}.br.b{background:var(--indigo-s)}
+.br h3{font-size:17px}.br p{margin:6px 0 0;color:var(--ink2);font-size:15px}
+@media(max-width:820px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.step:nth-child(2)::after{display:none}}
+@media(max-width:600px){.flow,.branch,.verdict{grid-template-columns:minmax(0,1fr)}.step::after{display:none}}
+/* tables */
+.tcard{background:var(--card);box-shadow:var(--sh);border-radius:20px;overflow:hidden;margin-top:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--on);padding:12px 16px;font-weight:700}
+th.c1{background:var(--ink)}th.ok{background:var(--jade)}th.fx{background:var(--indigo)}
+td{padding:14px 16px;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--ink);font-weight:700;width:34%}
+tr:nth-child(even) td{background:var(--soft)}
+blockquote{margin:6px 0 0;padding:0 0 0 12px;border-inline-start:3px solid var(--line);font-style:normal;color:var(--ink2)}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;margin-inline-start:6px;vertical-align:2px}
+.tag.d{background:var(--ver-s);color:var(--ink)}.tag.c{background:var(--indigo-s);color:var(--ink)}
+/* steps lists */
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);box-shadow:var(--sh);border-radius:20px;padding:22px 24px}
+.panel ol{margin:12px 0 0;padding-inline-start:1.4em}.panel li{margin:8px 0;padding-inline-start:4px}
+.panel li::marker{color:var(--ver);font-weight:700}
+pre{overflow-x:auto;background:#14171E;color:#F3F1EC;border-radius:20px;padding:20px 22px;font:14px/1.7 ui-monospace,Consolas,monospace;margin:0}
+pre .c{color:#8D8980}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 10px;flex-wrap:wrap}
+button{font:700 15px var(--sans);min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--ink);color:var(--on);cursor:pointer}
+button:focus-visible{outline:3px solid var(--jade);outline-offset:2px}
+.src{font-size:14px}.src li{margin:6px 0}
+footer{padding:24px max(5vw,16px) 40px;font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 16px;width:auto}.stack td::before{content:attr(data-l);display:block;font-size:12px;font-weight:700;color:var(--ink2)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.v,.step{transition:transform .2s}.v:hover,.step:hover{transform:translateY(-2px)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="cover">
+ <h1>iDrive 6 안드로이드 오토 — 이전 문서의 주장 검증 결과.</h1>
+ <p>BMW F36 420d(NBT Evo)에 설치한 Sq00ky/Supra-iDrive6-Android-Auto와 관련해, 이전 대화 문서의 주장을 GitHub 원문(릴리스 노트, 저장소 문서, 이슈 6건)과 대조했습니다. 방향은 대체로 맞지만, 환경변수 일부는 원문에서 찾을 수 없고 이슈 인용 일부는 내용이 다릅니다.</p>
+ <div class="chips"><span class="chip">검증일 2026-12-08</span><span class="chip">F36 LCI · 2018</span><span class="chip">NBT Evo · TB/MB-006.016.002</span><span class="chip">설치 v1.9.131</span><span class="chip">6WB 계기판 + HUD</span></div>
+</header>
+
+<nav class="nav" aria-label="섹션"><a href="#summary">판정 요약</a><a href="#flow">무선 진단 흐름</a><a href="#ok">확인된 내용</a><a href="#fix">수정할 내용</a><a href="#unk">미검증</a><a href="#hud">HUD 조치</a><a href="#env">env 수정안</a><a href="#src">출처</a></nav>
+
+<main>
+<section class="band" id="summary"><div class="wrap">
+ <h2>판정 요약 — 21개 주장 중 9개는 수정해야 합니다.</h2>
+ <p class="lead">이전 문서를 다른 AI에 넘기기 전에 아래 표의 수정 사항을 반영하세요. 특히 <code>NBT_ALT_WIFI</code>와 <code>NBT_KOMBI_NAV</code>는 원문 어디에도 없으므로 설정 파일에 넣지 않습니다.</p>
+ <div class="verdict">
+  <div class="v ok"><b>8</b><span>원문과 일치</span><small>인용·경로·코딩 항목 확인</small></div>
+  <div class="v fix"><b>9</b><span>틀림 · 근거 없음</span><small>환경변수, 버전, 이슈 내용</small></div>
+  <div class="v unk"><b>4</b><span>미검증</span><small>이번 대조 범위 밖</small></div>
+ </div>
+ <div class="callout warn">시점 확인: v1.9.131(12/06)이 설치 기준이며, 12/07에 v1.9.132 pre-release가 새로 나왔습니다.
+  <p>#170에서 개발자가 “6wb는 아직 연구·구현 안 됨”이라고 한 것은 11/10로, v1.9.131보다 앞선 발언입니다.</p></div>
+</div></section>
+
+<section class="band" id="flow" style="padding-top:0"><div class="wrap">
+ <h2>무선 진단 흐름 — 로그의 SPP=0 여부가 갈림길입니다.</h2>
+ <p class="lead">#243은 “wireless refused by car (SPP=0)” 증상을 BimmerCode로 <code>A4A_ANDROID</code>와 <code>A4A_WIRELESS_ANDROID</code>를 aktiv로 코딩해 해결했습니다. 이 차는 지도 FSC 패치 때문에 BimmerCode로 헤드유닛에 들어갈 수 없으므로, 로그로 원인을 먼저 좁힙니다.</p>
+ <div class="flow">
+  <div class="step"><span class="num">01</span><h3>USB AA 끄기</h3><p>USB AA OFF, Wi-Fi Direct ON, 헤드유닛 재부팅. 근거: #239.</p></div>
+  <div class="step"><span class="num">02</span><h3>Vehicle WiFi 체크</h3><p>모바일 기기 관리 → 설정. 근거: coding-requirements.md.</p></div>
+  <div class="step"><span class="num">03</span><h3>로그 수집</h3><p>무선 시도 직후 <code>/dev/shmem/nbt-aad.log</code> 저장. RAM이라 재부팅하면 지워집니다.</p></div>
+  <div class="step"><span class="num">04</span><h3>로그 판독</h3><p>Wi-Fi Direct → RFCOMM/SPP → AA 핸드셰이크 중 어디서 끊기는지 확인.</p></div>
+ </div>
+ <div class="branch">
+  <div class="br a"><h3>SPP=0 또는 연결 거부</h3><p>코딩 누락으로 판단합니다. 설정으로는 해결되지 않으므로 E-Sys 등으로 코딩하거나, USB 포트에 무선 AA 어댑터를 꽂습니다(#169에서 범용 어댑터 작동 보고).</p></div>
+  <div class="br b"><h3>휴대폰에 보이는 SSID가 계산값과 다름</h3><p>v1.9.123의 <code>NBT_VIN</code>이나 <code>NBT_WFD_SSID</code>로 직접 지정합니다. 형식은 <code>DIRECT-03-</code> + 브랜드 + VIN 끝 5자리.</p></div>
+ </div>
+</div></section>
+
+<section class="band" id="ok" style="padding-top:0"><div class="wrap">
+ <h2>확인된 내용 — 원문 인용과 일치합니다.</h2>
+ <div class="tcard"><table class="stack"><thead><tr><th class="c1">문서의 주장</th><th class="ok">원문 근거 [신뢰도: 높음]</th></tr></thead><tbody id="tOk"></tbody></table></div>
+</div></section>
+
+<section class="band" id="fix" style="padding-top:0"><div class="wrap">
+ <h2>수정할 내용 — 환경변수와 이슈 인용이 어긋납니다.</h2>
+ <div class="tcard"><table class="stack"><thead><tr><th class="c1">문서의 주장</th><th class="fx">실제 원문</th></tr></thead><tbody id="tFix"></tbody></table></div>
+</div></section>
+
+<section class="band" id="unk" style="padding-top:0"><div class="wrap">
+ <h2>미검증 — 문서에 ‘확인 필요’로 표시합니다.</h2>
+ <div class="tcard"><table class="stack"><thead><tr><th class="c1">항목</th><th class="fx">상태</th></tr></thead><tbody id="tUnk"></tbody></table></div>
+</div></section>
+
+<section class="band" id="hud" style="padding-top:0"><div class="wrap">
+ <h2>6WB HUD — 턴바이턴은 아직 약속된 기능이 아닙니다.</h2>
+ <p class="lead">v1.9.131이 추가한 것은 “계기판·HUD에 AA 지도 표시”이며, 실차 테스트는 J29 수프라에서만 했습니다. F시리즈 6WB의 HUD 턴바이턴에는 MOST HUDTerminal 쪽 구현이 필요할 수 있습니다. #176(MINI 6WB)에서 HUDTerminal이 모든 호출에 ErrorAck 0x41로 응답한 사례가 그 지점입니다(추정).</p>
+ <div class="cols">
+  <div class="panel"><h3>시험 순서</h3><ol>
+   <li><code>Settings &gt; Cluster map profile</code>을 <code>BMW F-series 6WB HUD</code>로 바꾸고, 두 레이아웃을 모두 시험합니다.</li>
+   <li>지도 표시 확인: 구글 지도를 경로 없이 띄워 계기판·HUD에 지도가 그려지는지 봅니다. 국내에서는 구글 지도 자동차 길찾기가 아직 출시되지 않았습니다(2026-12 기준).</li>
+   <li>턴바이턴 확인: TMAP, 카카오내비, 네이버 지도로 각각 경로 안내를 시작하고, 로그에 내비 상태 메시지가 들어오는지 확인합니다. 이 앱들이 AA 클러스터용 턴바이턴 데이터를 보내는지는 확인이 필요합니다.</li>
+   <li>안 되면 로그를 수집합니다. 필요하면 v1.9.132의 <code>NBT_KOMBI_PIP_ARROW=1</code>을 시험합니다.</li>
+  </ol></div>
+  <div class="panel"><h3>주의할 점</h3><ol>
+   <li>국내 내비 앱의 클러스터 지원 여부는 원문 근거가 없습니다. 앱별로 로그를 비교해야 판단할 수 있습니다.</li>
+   <li>v1.9.132는 pre-release라 안정성이 보장되지 않습니다.</li>
+   <li>6WB LCD가 간헐적으로 꺼진 이력이 있으므로 실험 기능은 정차 상태에서 먼저 시험하세요.</li>
+  </ol></div>
+ </div>
+</div></section>
+
+<section class="band" id="env" style="padding-top:0"><div class="wrap">
+ <h2>nbt-aad.env 수정안 — 근거가 확인된 줄만 남겼습니다.</h2>
+ <div class="codehead"><span><code>/opt/aa/nbt-aad.env</code> · <code>NBT_ALT_WIFI</code>, <code>NBT_KOMBI_NAV</code> 삭제</span><button id="copy" type="button">설정 복사</button></div>
+<pre id="envtxt">NBT_VEHICLE=bmw                          <span class="c"># #169 근거</span>
+NBT_RADIO_TILE=1                         <span class="c"># v1.9.130</span>
+NBT_LOG_FILE=/mnt/umassXXXXX/nbt-aad.log <span class="c"># updating.md, USB에 로그 보존</span>
+<span class="c"># NBT_WFD_SSID=DIRECT-03-BMW&lt;VIN 끝 5자리&gt;  # 자동 계산이 틀릴 때만, 'BMW' 표기는 확인 필요</span>
+<span class="c"># NBT_KOMBI_PIP_ARROW=1                  # v1.9.132 pre-release 전용</span></pre>
+ <p id="copymsg" class="src" aria-live="polite"></p>
+</div></section>
+
+<section class="band" id="src" style="padding-top:0"><div class="wrap">
+ <h2>출처 — 2026-12-08에 원문을 직접 읽었습니다.</h2>
+ <ul class="src" id="srcList"></ul>
+</div></section>
+</main>
+
+<footer>출처: GitHub Sq00ky/Supra-iDrive6-Android-Auto 릴리스 노트, README·install·updating·coding-requirements 문서, 이슈 #120·#169·#170·#176·#239·#243. #176은 본문이 길어 일부만 원문으로 확인했습니다. milestone 문서는 확인하지 않았습니다.</footer>
+
+<script>
+{
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/“([^”]+)”/g,'<blockquote>“$1”</blockquote>');
+const ok=[
+ ['USB AA를 켜 두면 무선이 차단됨','#239, Sq00ky: “Make sure to disable USB AA too. USB stops wireless completely.”'],
+ ['카플레이 없어도 됨','#170, Sq00ky: “carplay is no longer required, WiFi Direct & USB are both options.”'],
+ ['필수 코딩 항목 목록','`coding-requirements.md`와 일치. 마지막 단계 Vehicle WiFi 체크도 원문에 있습니다.'],
+ ['`/opt/aa/nbt-aad.env` 경로','install.md, updating.md에 그대로 있습니다.'],
+ ['`/dev/shmem/nbt-aad.log` 경로','install.md, updating.md에 그대로 있습니다.'],
+ ['v1.9.131의 Cluster map profile에 6WB HUD 항목','릴리스 노트: `BMW F-series 6WB HUD (two layouts)`.'],
+ ['v1.9.128 F시리즈 썸휠 수정','릴리스 노트: “fixes the thumb wheel on F-series cars.”'],
+ ['`NBT_VEHICLE=bmw`, `NBT_RADIO_TILE=1`','각각 #169(G31 해상도 문제 해결책)와 v1.9.130 노트. 공식 문서에는 없습니다.']
+];
+const fix=[
+ ['`NBT_ALT_WIFI=DIRECT`','저장소, 릴리스, 확인한 이슈 어디에도 없습니다. 지어낸 값일 가능성이 높으니 삭제합니다.','d'],
+ ['`NBT_KOMBI_NAV=1`','이런 설정은 없습니다. #176 로그의 `[KombiNav]` 태그뿐입니다. 삭제합니다.','d'],
+ ['`NBT_CLUSTER=6wb`','v1.9.129에서 확인된 값은 `6wa-f15`, `6wa-f30`(6WA HUD용)뿐입니다. `6wb` 값이 있는지는 확인이 필요합니다.','c'],
+ ['`NBT_HUDTERM=on`','#176 사용자의 테스트 표에만 나옵니다. 공식 설정인지 확인이 필요합니다.','c'],
+ ['v1.9.129~131에서 F시리즈 6WB HUD 개선','v1.9.129는 6WA HUD 릴리스입니다. 6WB는 v1.9.131의 클러스터 지도 프로필로만 들어갔고, 실차 테스트는 J29 수프라뿐입니다.'],
+ ['v1.9.131에 SSID 자동 계산, pf 방화벽 자동 적용','v1.9.123(11/28) 기능입니다. 설정은 `NBT_VIN`, `NBT_WFD_SSID`, `NBT_PF_AUTO=0`.'],
+ ['#169가 AAWireless·카링킷 동글로 검증','#169의 주제는 G31 해상도입니다. “cheap Chinese universal wireless adapter … it works” 수준이고 제품명은 없습니다.'],
+ ['#176은 6WB 랜덤 재부팅 이슈','실제 주제는 MINI F60 6WB HUDTerminal(FB 82/00)의 ErrorAck 0x41 응답이며 열려 있습니다. 재부팅 언급은 원문으로 확인하지 못했습니다.'],
+ ['#120에서 카플레이 불필요 명시','#120 원문: “In theory the only requirement now is the WiFi direct network.” 불필요를 직접 말한 곳은 #170입니다.']
+];
+const unk=[
+ ['SSH 언락에 핫스팟(외부 서명 서버)이 필요','이번 대조에서 확인하지 않았습니다.'],
+ ['BimmerCode 오류 코드 `BCE-009`, `BCE-011`','이번 대조에서 확인하지 않았습니다.'],
+ ['6WB LCD 꺼짐을 보쉬 패널·케이블 문제로 본 진단','진단 근거와 6Post 링크를 확인하지 않았습니다.'],
+ ['네이버 지도가 클러스터 스트림을 지원하지 않음','원문 근거가 없습니다. 국내에서는 구글 지도 자동차 길찾기가 아직 출시되지 않아 구글 지도로는 턴바이턴을 시험할 수 없습니다.']
+];
+const row=r=>`<tr><td>${fmt(r[0])}${r[2]==='d'?'<span class="tag d">삭제</span>':r[2]==='c'?'<span class="tag c">확인 필요</span>':''}</td><td>${fmt(r[1])}</td></tr>`;
+document.getElementById('tOk').innerHTML=ok.map(row).join('');
+document.getElementById('tFix').innerHTML=fix.map(row).join('');
+document.getElementById('tUnk').innerHTML=unk.map(row).join('');
+const B='https://github.com/Sq00ky/Supra-iDrive6-Android-Auto';
+const src=[['릴리스 노트(v1.9.123~v1.9.132)','/releases'],['coding-requirements.md','/blob/main/coding-requirements.md'],['install.md','/blob/main/install.md'],['updating.md','/blob/main/updating.md'],['이슈 #239 AA stuck on starting on phone','/issues/239'],['이슈 #243 wireless refused by car (SPP=0)','/issues/243'],['이슈 #170 G31 530d, no CarPlay','/issues/170'],['이슈 #169 Screen resolution to low G31','/issues/169'],['이슈 #176 MINI F60 6WB HUDTerminal ErrorAck 0x41','/issues/176'],['이슈 #120 question for requirement','/issues/120']];
+document.getElementById('srcList').innerHTML=src.map(s=>`<li><a href="${B}${s[1]}">${esc(s[0])}</a></li>`).join('');
+document.getElementById('copy').addEventListener('click',async()=>{
+ const t=document.getElementById('envtxt').textContent,m=document.getElementById('copymsg');
+ try{await navigator.clipboard.writeText(t);m.textContent='복사했습니다.'}catch(e){m.textContent='복사할 수 없습니다. 위 내용을 직접 선택해 복사하세요.'}
+});
+}
+</script>
+</body>
+</html>
