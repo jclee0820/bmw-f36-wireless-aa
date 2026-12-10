@@ -196,3 +196,38 @@
 GitHub 이슈 검색 페이지(robots 차단), Issue #134(가져오기 한도 초과), supramkv.com 개발 스레드(접근 실패). 이 자료에 6WB 성공 사례가 있을 가능성은 배제하지 못한다.
 
 16. 파이낸셜뉴스, "구글, 韓 내비시장 진출 길 열었다… 차량용 앱 약관 손질" (2026-11-29). https://www.fnnews.com/news/202611291807475277 [신뢰도: 중간~높음]
+
+---
+
+## 부록 B. ID6 순정 카플레이 HUD 턴바이턴 구현 사례와 경로 A에 주는 의미 (2026-12-10 추가)
+
+### B.1 무엇이 구현됐나
+
+BMW 펌웨어 업데이트, 코딩, FSC 변경이 아니다. **서드파티 프로젝트**가 헤드유닛 프로세스에 후킹해서 구현했다.
+
+| 프로젝트 | 방식 | 6WB HUD | 실차 확인 | 근거 |
+|---|---|---|---|---|
+| st1ng/nbtevo-carplay-advanced (ghackt 설치판, 1.5.x) | `mm-ipod` 안의 `librghook.so`가 iPhone의 iAP2 Route Guidance를 받아 공유 메모리에 기록. HMI 플러그인(HmiMain3D 안)이 **자기 DSYSMOSTServer 클라이언트**로 HUDTerminal에 다각형을 직접 그림. 순정 내비가 만든 핸들을 재사용하고, 6WB에서는 82/02(HUD)에도 복사 | 지원(메뉴: BMW 6WB cluster + HUD) | MINI F54, BMW F30(2026-11-21). 6WB+HUD는 원본 문서에 실차 기록 없음 | README, `src/hud.h` [신뢰도: 높음, 소스] |
+| PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb (위의 개인 수정판, v1.9 2026-12-10) | 같음. 6WB 칸 번호를 고정값으로 사용 | **지원** | **BMW F33 LCI, NBT Evo ID6, 6WB + HUD, 한국, 네이버지도, 무선 CarPlay** 1대. 계기판·HUD 사진 공개 | README, `findings/cells-6wb.md` [신뢰도: 중간~높음, 1대] |
+| andytrofimov/BMW-iDrive6-CarPlay-HUD | iAP2 훅 → SOME/IP KOMBI(nbt-aad 코드 차용) | 해당 없음(G30 Ethernet KOMBI 전용) | G30 1대 | README [신뢰도: 중간] |
+| JayJay3071/nbt-android-auto | 구형 NBT(Evo 아님)에서 CarPlay·AA, 6WB 계기판 길안내 | 계기판(82/00). HUD 미기재 | F07, F30 | README [신뢰도: 중간] |
+
+이 차 적용 조건: CarPlay Advanced는 순정 CarPlay 스택(`mm-ipod`)에 붙으므로 **순정 CarPlay가 켜져 있어야 하고 iPhone이 필요**하다. 이 차는 CarPlay FSC가 없다(기존 이슈 초안). FSC 없이 동작하는지는 **확인 필요**. Galaxy 사용 중이므로 이 경로를 그대로 쓰는 것은 목표와 맞지 않는다.
+
+### B.2 6WB HUD 단말에 대해 새로 확인된 사실
+
+- **6WB의 HUD는 HUDTerminal 82/02, 계기판 화면은 82/00**이다. 둘 다 계기판(MOST 장치 0x0101) 안에 있다(PirouetteFlip `findings/cells-6wb.md`, F33 LCI 실측; st1ng `docs/HUD_COLOURS.md`).
+- 6WB 핸들은 6WA와 다르다: 길안내 판 0x17(계기판 309×330, HUD 250×116), 글자 0x1A 길 이름 / 0x1B 거리 / 0x1C 단위, 그림판 0x1F/0x20(계기판 221×158). 6WA는 1~6번이다(st1ng `src/hud.h` 주석, PirouetteFlip `findings/cells-6wb.md`).
+- 그리기 호출은 82/00 소유자에게 보내는 StartResultAck(op 6)이고, 계기판은 ResultAck(op 0xD)로 답한다. **순정 내비가 만든 인스턴스를 재사용하며 CreateInstance를 하지 않는다**(st1ng `src/hud.h`).
+- nbt-aad의 HUDTerminal 코드는 인스턴스를 `kInst = 0x00`(82/00)으로 고정한다(`src/cluster/hudterm.hpp` 44행). 6WB HUD인 82/02로는 화살표를 그리지 않는다.
+
+### B.3 #176(ErrorAck 0x41)에 대한 해석
+
+- #176은 "외부 MOST 클라이언트는 6WB HUDTerminal에 쓸 수 없다"는 근거로 읽혔다. 그러나 CarPlay Advanced도 nbt-aad와 같은 DSYSMOSTServer의 **별도 클라이언트**로 6WB에 그리고, F33 LCI에서는 HUD까지 표시됐다. 따라서 **외부 클라이언트를 일괄 거부하는 것은 아니다.** [신뢰도: 중간~높음]
+- #176에서 거부된 호출은 CreateInstance(0x7E20)와 ImageGetSize, 그리고 6WA 프로필(6WA 핸들 1~6, 82/00)이었다. 거부 원인 후보는 (1) 순정 내비가 아닌 클라이언트의 인스턴스 생성, (2) 6WB에 없는 6WA 핸들 사용, (3) MINI 6WB와 BMW 6WB의 차이다. 어느 것인지는 **확인 필요**(추정).
+- 결론: 경로 A의 최대 위험이 "불가능 가능성 높음"에서 **"구현 방법이 공개된 기술 문제"로 낮아졌다.** nbt-aad에 6WB 프로필(핸들 0x17/0x1A–0x1C/0x1F–0x20, 82/02 복사, 순정 핸들 재사용)을 추가하면 되는 구조다. 필요한 칸 정보는 위 두 프로젝트에 정리돼 있다.
+- 라이선스: st1ng, PirouetteFlip, nbt-aad 모두 PolyForm Noncommercial 1.0.0이다. 개인 비상업 사용은 가능하나 코드 재사용·배포 조건은 원문 **확인 필요**. 구현은 nbt-aad 업스트림 기여 형태가 맞다.
+
+### B.4 권장 경로 수정
+
+4장의 2단계(ErrorAck 시험)는 그대로 하되, 6WA 프로필 대신 **6WB 핸들로 82/00과 82/02에 쓰는 최소 시험**이 판정에 더 맞다. 이를 위해 nbt-aad에 6WB 프로필 초안이 필요하므로, 1단계(앱별 ch10 수신 확인) 후 바로 3단계 설계로 넘어가도 된다.
