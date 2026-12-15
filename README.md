@@ -24,10 +24,13 @@ BMW F36 차량에서 nbt-aad로 무선 Android Auto를 연결한 과정과 기�
 
 ## 파일
 
-- [`docs/github-issue-draft-bcl-wireless.md`](docs/github-issue-draft-bcl-wireless.md): upstream nbt-aad 프로젝트에 올릴 GitHub 이슈 초안(영문). upstream 이슈 #37, #426, #239 참조.
-- [`logs/before-fix-nbt-aad.log`](logs/before-fix-nbt-aad.log): 해결 전(무선 연결 실패 상태) nbt-aad v1.9.131 로그, 3,575줄. BCL 판정 로그는 629행 부근. 공개 전 다음 값을 마스킹함: VIN 끝 5자리(SSID 내 `DIRECT-03-BMWXXXXX`), Wi-Fi Direct passphrase, WPS PIN, MAC/BSSID 전체, 휴대폰 Bluetooth 이름.
-- [`nbt-6wbhud-kit/`](nbt-6wbhud-kit/README-ko.md): upstream PR #468 테스트 빌드(v1.9.132-6wbhud) 간편 설치 키트. `prepare-usb.bat`(USB 준비, SHA-256 검증), `connect-hu.bat`(SSH 메뉴), `aa-6wbhud/*.sh`(설치·HUD ON·로그·롤백). `nbt-6wbhud-kit.zip`은 같은 내용의 압축본.
-- [`docs/idrive6-aa-verification.html`](docs/idrive6-aa-verification.html): iDrive 6 Android Auto 관련 기존 문서의 주장 검증 보고서(HTML, 2026-12-08 작성).
+모든 자료는 [`BMW F36 Android Auto 무선 연결 및 HUD 연동/`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/) 폴더에 있습니다. 전체 작업 기록: [`session-record.md`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/session-record.md)
+
+
+- [`docs/github-issue-draft-bcl-wireless.md`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/docs/github-issue-draft-bcl-wireless.md): upstream nbt-aad 프로젝트에 올릴 GitHub 이슈 초안(영문). upstream 이슈 #37, #426, #239 참조.
+- [`logs/before-fix-nbt-aad.log`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/logs/before-fix-nbt-aad.log): 해결 전(무선 연결 실패 상태) nbt-aad v1.9.131 로그, 3,575줄. BCL 판정 로그는 629행 부근. 공개 전 다음 값을 마스킹함: VIN 끝 5자리(SSID 내 `DIRECT-03-BMWXXXXX`), Wi-Fi Direct passphrase, WPS PIN, MAC/BSSID 전체, 휴대폰 Bluetooth 이름.
+- [`nbt-6wbhud-kit/`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/nbt-6wbhud-kit/README-ko.md): upstream PR #468 테스트 빌드(v1.9.132-6wbhud) 간편 설치 키트. `prepare-usb.bat`(USB 준비, SHA-256 검증), `connect-hu.bat`(SSH 메뉴), `aa-6wbhud/*.sh`(설치·HUD ON·로그·롤백). `nbt-6wbhud-kit.zip`은 같은 내용의 압축본.
+- [`docs/idrive6-aa-verification.html`](BMW%20F36%20Android%20Auto%20무선%20연결%20및%20HUD%20연동/docs/idrive6-aa-verification.html): iDrive 6 Android Auto 관련 기존 문서의 주장 검증 보고서(HTML, 2026-12-08 작성).
 
 ## 미검증 (확인 필요)
 
