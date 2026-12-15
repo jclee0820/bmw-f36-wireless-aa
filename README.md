@@ -26,6 +26,7 @@ BMW F36 차량에서 nbt-aad로 무선 Android Auto를 연결한 과정과 기�
 
 - [`docs/github-issue-draft-bcl-wireless.md`](docs/github-issue-draft-bcl-wireless.md): upstream nbt-aad 프로젝트에 올릴 GitHub 이슈 초안(영문). upstream 이슈 #37, #426, #239 참조.
 - [`logs/before-fix-nbt-aad.log`](logs/before-fix-nbt-aad.log): 해결 전(무선 연결 실패 상태) nbt-aad v1.9.131 로그, 3,575줄. BCL 판정 로그는 629행 부근. 공개 전 다음 값을 마스킹함: VIN 끝 5자리(SSID 내 `DIRECT-03-BMWXXXXX`), Wi-Fi Direct passphrase, WPS PIN, MAC/BSSID 전체, 휴대폰 Bluetooth 이름.
+- [`nbt-6wbhud-kit/`](nbt-6wbhud-kit/README-ko.md): upstream PR #468 테스트 빌드(v1.9.132-6wbhud) 간편 설치 키트. `prepare-usb.bat`(USB 준비, SHA-256 검증), `connect-hu.bat`(SSH 메뉴), `aa-6wbhud/*.sh`(설치·HUD ON·로그·롤백). `nbt-6wbhud-kit.zip`은 같은 내용의 압축본.
 - [`docs/idrive6-aa-verification.html`](docs/idrive6-aa-verification.html): iDrive 6 Android Auto 관련 기존 문서의 주장 검증 보고서(HTML, 2026-12-08 작성).
 
 ## 미검증 (확인 필요)
@@ -33,7 +34,8 @@ BMW F36 차량에서 nbt-aad로 무선 Android Auto를 연결한 과정과 기�
 - 콜드 스타트마다 무선으로 재연결되는지.
 - "Apps" 체크 해제로 잃는 My BMW 기능 범위. 원격 서비스는 차량 자체 모뎀을 쓰므로 영향 없을 것으로 추정.
 - 6WB 클러스터 턴바이턴 화살표: v1.9.131은 `NBT_CLUSTER=6wb`를 인식하지 않음(로그상 지원값: j29, g30, 6wa, 6wa-f15, 6wa-f30).
+- v1.9.132-6wbhud 실차 결과(2026-12-15): 설치·AA 정상, HUD 화살표 미표시, `NBT_HUDTERM=on`에서 거리(m) 표시 위치 어긋남(OFF 비교 미실시). Native Audio OFF(블루투스) 시 HUD에 곡 제목·모드 표시됨.
 
 ## 출처
 
-`jclee0820/forpublicofficerinschools`의 `ccr-809491d7-2c7e2x` 브랜치(커밋 `afdccec`, `83e3b23`, `622d08a`)에서 옮겨 온 파일입니다. 원본 브랜치는 삭제하지 않았습니다.
+`jclee0820/forpublicofficerinschools`의 `ccr-809491d7-2c7e2x` 브랜치(커밋 `afdccec`, `83e3b23`, `622d08a`, `a89591c`, `d9e68ce`, `6740af9`)에서 옮겨 온 파일입니다.
